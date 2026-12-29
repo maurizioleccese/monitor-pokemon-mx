@@ -2,6 +2,7 @@ import json
 import os
 import time
 from pathlib import Path
+from urllib.parse import quote_plus
 import requests
 
 # ==========================================
@@ -9,15 +10,32 @@ import requests
 # ==========================================
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "PEGA_AQUI_TU_WEBHOOK_DE_DISCORD")
 
-# Tiendas TCG en México que usan Shopify (puedes agregar más).
-# Tip: para saber si una tienda sirve, abre https://tienda.com/products.json?limit=1 en tu navegador.
+# Tiendas TCG en México compatibles con Shopify
 STORES = [
-    {"name": "Colecciona MX", "url": "https://colecciona.mx"},
+    # --- Locales Zapopan / Guadalajara ---
+    {"name": "Mutio Store (Zapopan)", "url": "https://www.mutio.store"},
+    {"name": "Urban Utility (Zapopan)", "url": "https://urbanutility.mx"},
+    {"name": "Heavencards (Zapopan)", "url": "https://heaven.cards"},
+    {"name": "Kauyumari Games (Zapopan)", "url": "https://kaugames.net"},
     {"name": "Mandrake Juegos (GDL)", "url": "https://mandrakejuegos.com"},
-    {"name": "La TCGeria (GDL)", "url": "https://latcgeria.com"},
+    {"name": "La TCGeria (Zapopan)", "url": "https://latcgeria.com"},
+    # --- Nacionales con envío a todo México ---
+    {"name": "Colecciona MX", "url": "https://colecciona.mx"},
+    {"name": "Evolution Coapa (CDMX)", "url": "https://www.evolutioncoapa.com"},
+    {"name": "TCG Shop México", "url": "https://tcgshopmexico.com"},
 ]
 
-# Expansiones que estás cazando
+# Términos de búsqueda rápida en cada tienda
+SEARCH_QUERIES = [
+    "30th",
+    "pitch black",
+    "delta reign",
+    "black bolt",
+    "white flare",
+    "black white",
+]
+
+# Expansiones exactas que activan alerta
 TARGET_SETS = [
     "30th anniversary",
     "30th celebration",
@@ -25,26 +43,28 @@ TARGET_SETS = [
     "delta reign",
     "black & white",
     "black and white",
+    "black bolt",
+    "white flare",
 ]
 
-# Palabras para descartar otros idiomas
+# Palabras para descartar idiomas que no sean inglés
 EXCLUDED_LANGS = [
     "español", "espanol", "esp", "castellano",
     "japonés", "japones", "jpn", "japanese",
     "coreano", "korean", "chino", "chinese",
 ]
 
-# Precios techo (MSRP objetivo en MXN) y sobres aproximados para calcular costo/sobre
+# Precios techo (MSRP objetivo en MXN) y sobres para costo aproximado por sobre
 PRODUCT_RULES = [
-    {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 6800, "max_30th": 750, "packs": 6},
-    {"type": "Elite Trainer Box", "keywords": ["elite trainer box", "etb"], "max_regular": 1300, "max_30th": 1450, "packs": 9},
-    {"type": "Booster Box", "keywords": ["booster box"], "max_regular": 3300, "max_30th": 3600, "packs": 36},
-    {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3200, "max_30th": 3200, "packs": 16},
+    {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 680, "max_30th": 750, "packs": 6},
+    {"type": "Elite Trainer Box", "keywords": ["elite trainer box", "trainer box", "etb"], "max_regular": 1300, "max_30th": 1450, "packs": 9},
+    {"type": "Booster Box", "keywords": ["booster box", "booster display"], "max_regular": 3300, "max_30th": 3600, "packs": 36},
+    {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3700, "max_30th": 3700, "packs": 16},
     {"type": "Blister / 3-Pack", "keywords": ["3-pack", "3 pack", "blister", "tech sticker"], "max_regular": 350, "max_30th": 380, "packs": 3},
 ]
 
 SEEN_FILE = Path("seen_products.json")
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; PokemonMSRPMonitor/1.0)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 
 # ==========================================
@@ -60,19 +80,24 @@ def save_seen(seen: dict) -> None:
     SEEN_FILE.write_text(json.dumps(seen, indent=2), encoding="utf-8")
 
 
+def parse_price(raw_price) -> float:
+    try:
+        cleaned = str(raw_price).replace(",", "").replace("$", "").strip()
+        return float(cleaned)
+    except (ValueError, TypeError):
+        return 0.0
+
+
 def matches_filters(title: str, price: float):
     t = title.lower()
 
-    # 1. Descartar idiomas que no sean inglés
     if any(lang in t for lang in EXCLUDED_LANGS):
         return None
 
-    # 2. Verificar que sea una de tus expansiones objetivo
     matched_set = next((s for s in TARGET_SETS if s in t), None)
     if not matched_set:
         return None
 
-    # 3. Identificar tipo de producto y validar precio techo
     is_30th = "30th" in matched_set
     for rule in PRODUCT_RULES:
         if any(kw in t for kw in rule["keywords"]):
@@ -86,25 +111,83 @@ def matches_filters(title: str, price: float):
     return None
 
 
-def send_discord_alert(store_name: str, product: dict, variant: dict, match_info: dict, product_url: str):
-    price = float(variant["price"])
-    image_url = product["images"][0]["src"] if product.get("images") else None
+def fetch_store_candidates(store_url: str) -> list:
+    """Usa búsqueda predictiva de Shopify para encontrar sets incluso en tiendas con miles de SKUs."""
+    base = store_url.rstrip("/")
+    found = {}
 
+    for q in SEARCH_QUERIES:
+        endpoint = (
+            f"{base}/search/suggest.json?q={quote_plus(q)}"
+            "&resources[type]=product&resources[limit]=10"
+        )
+        try:
+            resp = requests.get(endpoint, headers=HEADERS, timeout=12)
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            products = data.get("resources", {}).get("results", {}).get("products", [])
+            for p in products:
+                pid = str(p.get("id", ""))
+                if not pid or not p.get("available"):
+                    continue
+                rel_url = p.get("url", "")
+                full_url = rel_url if rel_url.startswith("http") else f"{base}{rel_url}"
+                img = p.get("image") or (p.get("featured_image") or {}).get("url")
+                if img and img.startswith("//"):
+                    img = f"https:{img}"
+                found[pid] = {
+                    "id": pid,
+                    "title": p.get("title", ""),
+                    "price": parse_price(p.get("price")),
+                    "url": full_url,
+                    "image": img,
+                }
+        except Exception:
+            continue
+        time.sleep(0.3)
+
+    # Respaldo: si suggest.json no devolvió nada, intenta /products.json estándar
+    if not found:
+        try:
+            resp = requests.get(f"{base}/products.json?limit=250", headers=HEADERS, timeout=15)
+            if resp.status_code == 200:
+                for p in resp.json().get("products", []):
+                    handle = p.get("handle", "")
+                    img = p["images"][0]["src"] if p.get("images") else None
+                    for v in p.get("variants", []):
+                        if not v.get("available"):
+                            continue
+                        vid = str(v.get("id", ""))
+                        found[vid] = {
+                            "id": vid,
+                            "title": p.get("title", ""),
+                            "price": parse_price(v.get("price")),
+                            "url": f"{base}/products/{handle}",
+                            "image": img,
+                        }
+        except Exception:
+            pass
+
+    return list(found.values())
+
+
+def send_discord_alert(store_name: str, item: dict, match_info: dict):
     embed = {
-        "title": f"🚨 MSRP Detectado: {product['title']}",
-        "url": product_url,
-        "color": 0x2ECC71,  # Verde
+        "title": f"🚨 MSRP Detectado: {item['title']}",
+        "url": item["url"],
+        "color": 0x2ECC71,
         "fields": [
             {"name": "🏪 Tienda", "value": store_name, "inline": True},
-            {"name": "💰 Precio", "value": f"${price:,.2f} MXN", "inline": True},
+            {"name": "💰 Precio", "value": f"${item['price']:,.2f} MXN", "inline": True},
             {"name": "🎯 Techo MSRP", "value": f"${match_info['max_price']:,.0f} MXN", "inline": True},
             {"name": "📦 Formato", "value": match_info["product_type"], "inline": True},
             {"name": "🃏 Costo aprox./sobre", "value": f"~${match_info['cost_per_pack']:,.2f} MXN", "inline": True},
         ],
-        "footer": {"text": "Monitor Pokémon TCG MX • Verifica que diga Inglés antes de pagar"},
+        "footer": {"text": "Monitor Pokémon TCG MX • Verifica idioma Inglés antes de pagar"},
     }
-    if image_url:
-        embed["thumbnail"] = {"url": image_url}
+    if item.get("image"):
+        embed["thumbnail"] = {"url": item["image"]}
 
     resp = requests.post(DISCORD_WEBHOOK_URL, json={"embeds": [embed]}, timeout=10)
     resp.raise_for_status()
@@ -115,58 +198,39 @@ def send_discord_alert(store_name: str, product: dict, variant: dict, match_info
 # ==========================================
 def check_stores():
     if "PEGA_AQUI" in DISCORD_WEBHOOK_URL:
-        print("❌ Configura DISCORD_WEBHOOK_URL antes de ejecutar.")
+        print("❌ Configura DISCORD_WEBHOOK_URL en GitHub Secrets antes de ejecutar.")
         return
 
     seen = load_seen()
     alerts_sent = 0
 
     for store in STORES:
-        endpoint = f"{store['url'].rstrip('/')}/products.json?limit=250"
-        try:
-            resp = requests.get(endpoint, headers=HEADERS, timeout=15)
-            resp.raise_for_status()
-            products = resp.json().get("products", [])
-        except Exception as e:
-            print(f"⚠️ Error consultando {store['name']}: {e}")
-            continue
+        candidates = fetch_store_candidates(store["url"])
+        print(f"🔎 {store['name']}: {len(candidates)} productos en stock revisados")
 
-        for product in products:
-            title = product.get("title", "")
-            handle = product.get("handle", "")
-            product_url = f"{store['url'].rstrip('/')}/products/{handle}"
+        for item in candidates:
+            price = item["price"]
+            if price <= 0:
+                continue
 
-            for variant in product.get("variants", []):
-                if not variant.get("available"):
-                    continue
+            match_info = matches_filters(item["title"], price)
+            if not match_info:
+                continue
 
-                try:
-                    price = float(variant.get("price", 0))
-                except ValueError:
-                    continue
+            key = f"{store['name']}_{item['id']}"
+            if seen.get(key) == price:
+                continue
 
-                if price <= 0:
-                    continue
+            try:
+                send_discord_alert(store["name"], item, match_info)
+                seen[key] = price
+                alerts_sent += 1
+                print(f"✅ Alerta enviada: {item['title']} (${price} MXN) en {store['name']}")
+                time.sleep(1)
+            except Exception as e:
+                print(f"⚠️ Error enviando a Discord: {e}")
 
-                match_info = matches_filters(title, price)
-                if not match_info:
-                    continue
-
-                # Clave única por variante + precio (si baja de precio, vuelve a avisar)
-                key = f"{store['name']}_{variant['id']}"
-                if seen.get(key) == price:
-                    continue
-
-                try:
-                    send_discord_alert(store["name"], product, variant, match_info, product_url)
-                    seen[key] = price
-                    alerts_sent += 1
-                    print(f"✅ Alerta enviada: {title} (${price} MXN) en {store['name']}")
-                    time.sleep(1)  # Evitar rate limit de Discord
-                except Exception as e:
-                    print(f"⚠️ Error enviando a Discord: {e}")
-
-        time.sleep(1.5)  # Pausa cortés entre tiendas
+        time.sleep(1)
 
     save_seen(seen)
     print(f"Escaneo terminado. Alertas nuevas enviadas: {alerts_sent}")
@@ -174,3 +238,4 @@ def check_stores():
 
 if __name__ == "__main__":
     check_stores()
+
