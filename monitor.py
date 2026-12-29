@@ -36,7 +36,7 @@ EXCLUDED_LANGS = [
 
 # Precios techo (MSRP objetivo en MXN) y sobres aproximados para calcular costo/sobre
 PRODUCT_RULES = [
-    {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 680, "max_30th": 750, "packs": 6},
+    {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 6800, "max_30th": 750, "packs": 6},
     {"type": "Elite Trainer Box", "keywords": ["elite trainer box", "etb"], "max_regular": 1300, "max_30th": 1450, "packs": 9},
     {"type": "Booster Box", "keywords": ["booster box"], "max_regular": 3300, "max_30th": 3600, "packs": 36},
     {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3200, "max_30th": 3200, "packs": 16},
