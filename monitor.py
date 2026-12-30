@@ -25,7 +25,7 @@ STORES = [
     {"name": "TCG Shop México", "url": "https://tcgshopmexico.com"},
 ]
 
-# Términos de búsqueda rápida en cada tienda
+# Términos de búsqueda rápida en cada tienda (incluye preventas)
 SEARCH_QUERIES = [
     "30th",
     "pitch black",
@@ -33,9 +33,11 @@ SEARCH_QUERIES = [
     "black bolt",
     "white flare",
     "black white",
+    "preventa pokemon",
+    "preorder pokemon",
 ]
 
-# Expansiones exactas que activan alerta
+# Expansiones principales que estás coleccionando
 TARGET_SETS = [
     "30th anniversary",
     "30th celebration",
@@ -46,6 +48,9 @@ TARGET_SETS = [
     "black bolt",
     "white flare",
 ]
+
+# Palabras clave para detectar preventas generales (autofinanciamiento)
+PREORDER_KEYWORDS = ["preventa", "preorder", "pre-order", "pre venta"]
 
 # Palabras para descartar idiomas que no sean inglés
 EXCLUDED_LANGS = [
@@ -59,7 +64,7 @@ PRODUCT_RULES = [
     {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 680, "max_30th": 750, "packs": 6},
     {"type": "Elite Trainer Box", "keywords": ["elite trainer box", "trainer box", "etb"], "max_regular": 1300, "max_30th": 1450, "packs": 9},
     {"type": "Booster Box", "keywords": ["booster box", "booster display"], "max_regular": 3300, "max_30th": 3600, "packs": 36},
-    {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3700, "max_30th": 3700, "packs": 16},
+    {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3200, "max_30th": 3200, "packs": 16},
     {"type": "Blister / 3-Pack", "keywords": ["3-pack", "3 pack", "blister", "tech sticker"], "max_regular": 350, "max_30th": 380, "packs": 3},
 ]
 
@@ -72,7 +77,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 # ==========================================
 def load_seen() -> dict:
     if SEEN_FILE.exists():
-        return json.loads(SEEN_FILE.read_text(encoding="utf-8"))
+        try:
+            return json.loads(SEEN_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return {}
     return {}
 
 
@@ -91,30 +99,54 @@ def parse_price(raw_price) -> float:
 def matches_filters(title: str, price: float):
     t = title.lower()
 
+    # 1. Descartar idiomas que no sean inglés
     if any(lang in t for lang in EXCLUDED_LANGS):
         return None
 
+    # 2. Revisar si es uno de tus sets objetivo o una preventa general de Pokémon
     matched_set = next((s for s in TARGET_SETS if s in t), None)
-    if not matched_set:
+    is_preorder = any(kw in t for kw in PREORDER_KEYWORDS) and ("pokemon" in t or "pokémon" in t)
+
+    if not matched_set and not is_preorder:
         return None
 
-    is_30th = "30th" in matched_set
+    is_30th = bool(matched_set and "30th" in matched_set)
+
+    # 3. Validar formato y precio techo
     for rule in PRODUCT_RULES:
         if any(kw in t for kw in rule["keywords"]):
+            # Para preventas fuera de tus sets, ignorar blisters pequeños
+            if not matched_set and rule["type"] == "Blister / 3-Pack":
+                return None
+
             max_price = rule["max_30th"] if is_30th else rule["max_regular"]
             if price <= max_price:
+                # Definir prioridad
+                is_steal = price <= (max_price * 0.90)  # 10% o más debajo del techo
+                if is_30th or (matched_set and is_steal):
+                    priority = "HIGH"
+                elif not matched_set and is_preorder:
+                    priority = "PREORDER"
+                else:
+                    priority = "NORMAL"
+
                 return {
                     "product_type": rule["type"],
                     "max_price": max_price,
                     "cost_per_pack": round(price / rule["packs"], 2),
+                    "priority": priority,
                 }
     return None
 
 
-def fetch_store_candidates(store_url: str) -> list:
-    """Usa búsqueda predictiva de Shopify para encontrar sets incluso en tiendas con miles de SKUs."""
+def fetch_store_candidates(store_url: str):
+    """
+    Devuelve (lista_de_productos_en_stock, exito_de_conexion).
+    El booleano de éxito evita borrar el historial si la tienda se cayó temporalmente.
+    """
     base = store_url.rstrip("/")
     found = {}
+    any_success = False
 
     for q in SEARCH_QUERIES:
         endpoint = (
@@ -125,6 +157,7 @@ def fetch_store_candidates(store_url: str) -> list:
             resp = requests.get(endpoint, headers=HEADERS, timeout=12)
             if resp.status_code != 200:
                 continue
+            any_success = True
             data = resp.json()
             products = data.get("resources", {}).get("results", {}).get("products", [])
             for p in products:
@@ -147,11 +180,12 @@ def fetch_store_candidates(store_url: str) -> list:
             continue
         time.sleep(0.3)
 
-    # Respaldo: si suggest.json no devolvió nada, intenta /products.json estándar
+    # Respaldo si suggest.json no devolvió nada
     if not found:
         try:
             resp = requests.get(f"{base}/products.json?limit=250", headers=HEADERS, timeout=15)
             if resp.status_code == 200:
+                any_success = True
                 for p in resp.json().get("products", []):
                     handle = p.get("handle", "")
                     img = p["images"][0]["src"] if p.get("images") else None
@@ -169,14 +203,29 @@ def fetch_store_candidates(store_url: str) -> list:
         except Exception:
             pass
 
-    return list(found.values())
+    return list(found.values()), any_success
 
 
 def send_discord_alert(store_name: str, item: dict, match_info: dict):
+    priority = match_info["priority"]
+
+    if priority == "HIGH":
+        content = "@everyone 🔥 **DROP PRIORITARIO / GANGA**"
+        color = 0xE74C3C  # Rojo
+        prefix = "🔥 PRIORIDAD ALTA"
+    elif priority == "PREORDER":
+        content = ""
+        color = 0x9B59B6  # Morado
+        prefix = "🔮 PREVENTA DETECTADA"
+    else:
+        content = ""
+        color = 0x2ECC71  # Verde
+        prefix = "🚨 MSRP DETECTADO"
+
     embed = {
-        "title": f"🚨 MSRP Detectado: {item['title']}",
+        "title": f"{prefix}: {item['title']}",
         "url": item["url"],
-        "color": 0x2ECC71,
+        "color": color,
         "fields": [
             {"name": "🏪 Tienda", "value": store_name, "inline": True},
             {"name": "💰 Precio", "value": f"${item['price']:,.2f} MXN", "inline": True},
@@ -189,12 +238,16 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
     if item.get("image"):
         embed["thumbnail"] = {"url": item["image"]}
 
-    resp = requests.post(DISCORD_WEBHOOK_URL, json={"embeds": [embed]}, timeout=10)
+    payload = {"embeds": [embed]}
+    if content:
+        payload["content"] = content
+
+    resp = requests.post(DISCORD_WEBHOOK_URL, json=payload, timeout=10)
     resp.raise_for_status()
 
 
 # ==========================================
-# 3. ESCANEO DE TIENDAS
+# 3. ESCANEO DE TIENDAS Y MEMORIA DE RESTOCKS
 # ==========================================
 def check_stores():
     if "PEGA_AQUI" in DISCORD_WEBHOOK_URL:
@@ -205,8 +258,15 @@ def check_stores():
     alerts_sent = 0
 
     for store in STORES:
-        candidates = fetch_store_candidates(store["url"])
-        print(f"🔎 {store['name']}: {len(candidates)} productos en stock revisados")
+        store_name = store["name"]
+        candidates, success = fetch_store_candidates(store["url"])
+        print(f"🔎 {store_name}: {len(candidates)} productos en stock revisados (ok={success})")
+
+        if not success:
+            # Si la tienda falló temporalmente, conservamos su historial intacto
+            continue
+
+        current_active_keys = set()
 
         for item in candidates:
             price = item["price"]
@@ -217,18 +277,31 @@ def check_stores():
             if not match_info:
                 continue
 
-            key = f"{store['name']}_{item['id']}"
+            key = f"{store_name}_{item['id']}"
+            current_active_keys.add(key)
+
+            # Si ya estaba en stock al mismo precio, no repetir alerta
             if seen.get(key) == price:
                 continue
 
             try:
-                send_discord_alert(store["name"], item, match_info)
+                send_discord_alert(store_name, item, match_info)
                 seen[key] = price
                 alerts_sent += 1
-                print(f"✅ Alerta enviada: {item['title']} (${price} MXN) en {store['name']}")
+                print(f"✅ Alerta [{match_info['priority']}]: {item['title']} (${price} MXN) en {store_name}")
                 time.sleep(1)
             except Exception as e:
                 print(f"⚠️ Error enviando a Discord: {e}")
+
+        # Limpiar productos de esta tienda que ya se agotaron (permite detectar restocks futuros)
+        store_prefix = f"{store_name}_"
+        expired_keys = [
+            k for k in list(seen.keys())
+            if k.startswith(store_prefix) and k not in current_active_keys
+        ]
+        for k in expired_keys:
+            del seen[k]
+            print(f"♻️ Agotado (liberado para futuro restock): {k}")
 
         time.sleep(1)
 
@@ -238,4 +311,3 @@ def check_stores():
 
 if __name__ == "__main__":
     check_stores()
-
