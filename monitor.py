@@ -10,7 +10,6 @@ import requests
 # ==========================================
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL", "PEGA_AQUI_TU_WEBHOOK_DE_DISCORD")
 
-# Tiendas TCG en México compatibles con Shopify
 STORES = [
     # --- Locales Zapopan / Guadalajara ---
     {"name": "Mutio Store (Zapopan)", "url": "https://www.mutio.store"},
@@ -25,49 +24,144 @@ STORES = [
     {"name": "TCG Shop México", "url": "https://tcgshopmexico.com"},
 ]
 
-# Términos de búsqueda rápida en cada tienda (incluye preventas)
+# Búsquedas enfocadas en sets escasos + restocks + preventas
 SEARCH_QUERIES = [
     "30th",
-    "pitch black",
-    "delta reign",
     "black bolt",
     "white flare",
-    "black white",
+    "unova",
+    "destined rivals",
+    "prismatic evolutions",
+    "ascended heroes",
+    "journey together",
+    "pokemon 151",
+    "pitch black booster bundle",
+    "delta reign booster bundle",
     "preventa pokemon",
-    "preorder pokemon",
 ]
 
-# Expansiones principales que estás coleccionando
-TARGET_SETS = [
+# TIER 1: Sets prioritarios y difíciles (trackea TODOS los formatos sellados)
+SCARCE_SETS = [
     "30th anniversary",
     "30th celebration",
-    "pitch black",
-    "delta reign",
-    "black & white",
-    "black and white",
     "black bolt",
     "white flare",
+    "black & white",
+    "black and white",
+    "unova",
+    "destined rivals",
+    "prismatic evolutions",
+    "ascended heroes",
+    "journey together",
+    "scarlet & violet 151",
+    "pokemon 151",
+    "151 booster",
+    "151 elite",
 ]
 
-# Palabras clave para detectar preventas generales (autofinanciamiento)
+# TIER 2: Sets fáciles (SOLO trackea Booster Bundle <= $590 MXN)
+EASY_SETS = [
+    "pitch black",
+    "delta reign",
+]
+
 PREORDER_KEYWORDS = ["preventa", "preorder", "pre-order", "pre venta"]
 
-# Palabras para descartar idiomas que no sean inglés
-EXCLUDED_LANGS = [
+# Exclusiones: otros idiomas, mazos fijos y accesorios/cajas vacías
+EXCLUDED_WORDS = [
     "español", "espanol", "esp", "castellano",
     "japonés", "japones", "jpn", "japanese",
     "coreano", "korean", "chino", "chinese",
+    "battle deck", "combat deck", "knock out",
+    "mayoreo", "apartado", "case x",
+    "acrílico", "acrilico", "acrylic", "protector",
+    "vacía", "vacia", "empty", "sin sobres",
+    "funda", "fundas", "sleeves", "playmat", "tapete",
+    "código", "codigo", "code card",
 ]
 
-# Precios techo (MSRP objetivo en MXN) y sobres para costo aproximado por sobre
+# Reglas calibradas al mercado MX real:
+# - easy_max: SOLO Booster Bundle activo ($590 MXN); todo lo demás en 0 para Pitch Black / Delta Reign
+# - scarce_msrp: MSRP real (dispara @everyone en rojo)
+# - scarce_deal: techo debajo de mercado para sets escasos (dispara alerta azul)
 PRODUCT_RULES = [
-    {"type": "Booster Bundle", "keywords": ["booster bundle"], "max_regular": 680, "max_30th": 750, "packs": 6},
-    {"type": "Elite Trainer Box", "keywords": ["elite trainer box", "trainer box", "etb"], "max_regular": 1300, "max_30th": 1450, "packs": 9},
-    {"type": "Booster Box", "keywords": ["booster box", "booster display"], "max_regular": 3300, "max_30th": 3600, "packs": 36},
-    {"type": "Ultra Premium Collection", "keywords": ["ultra premium", "upc"], "max_regular": 3200, "max_30th": 3200, "packs": 16},
-    {"type": "Blister / 3-Pack", "keywords": ["3-pack", "3 pack", "blister", "tech sticker"], "max_regular": 350, "max_30th": 380, "packs": 3},
+    {
+        "type": "Booster Bundle (6)",
+        "keywords": ["booster bundle"],
+        "packs": 6,
+        "easy_max": 590,
+        "scarce_msrp": 720,
+        "scarce_deal": 880,
+    },
+    {
+        "type": "Elite Trainer Box (9)",
+        "keywords": ["elite trainer box", "trainer box", "etb"],
+        "packs": 9,
+        "easy_max": 0,
+        "scarce_msrp": 1400,
+        "scarce_deal": 1650,
+    },
+    {
+        "type": "Booster Box (36)",
+        "keywords": ["booster box", "booster display"],
+        "packs": 36,
+        "easy_max": 0,
+        "scarce_msrp": 3600,
+        "scarce_deal": 4200,
+    },
+    {
+        "type": "Ultra / Super-Premium Collection",
+        "keywords": ["ultra premium", "ultra-premium", "upc", "super premium", "super-premium", "spc"],
+        "packs": 16,
+        "easy_max": 0,
+        "scarce_msrp": 3900,
+        "scarce_deal": 4400,
+    },
+    {
+        "type": "Premium / Figure / Binder / Surprise Box",
+        "keywords": [
+            "binder collection",
+            "figure collection",
+            "ditto premium",
+            "victini illustration",
+            "illustration collection",
+            "premium collection",
+            "special collection",
+            "surprise box",
+            "collector chest",
+        ],
+        "packs": 5,
+        "easy_max": 0,
+        "scarce_msrp": 850,
+        "scarce_deal": 1100,
+    },
+    {
+        "type": "ex Tin / ex Box / Collection Box (4)",
+        "keywords": ["ex tin", "ex box", "collection box", "sylveon ex", "greninja ex", "poke ball tin", "pokeball tin"],
+        "packs": 4,
+        "easy_max": 0,
+        "scarce_msrp": 550,
+        "scarce_deal": 650,
+    },
+    {
+        "type": "Poster / Tech Sticker / Blister 3p",
+        "keywords": ["poster collection", "tech sticker", "3-pack", "3 pack", "blister"],
+        "packs": 3,
+        "easy_max": 0,
+        "scarce_msrp": 360,
+        "scarce_deal": 430,
+    },
+    {
+        "type": "Mini Tin (2)",
+        "keywords": ["mini tin"],
+        "packs": 2,
+        "easy_max": 0,
+        "scarce_msrp": 260,
+        "scarce_deal": 320,
+    },
 ]
 
+MIN_PRICE_FLOOR = 150  # Evita falsos positivos con cartas sueltas, códigos o separadores
 SEEN_FILE = Path("seen_products.json")
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
@@ -97,53 +191,65 @@ def parse_price(raw_price) -> float:
 
 
 def matches_filters(title: str, price: float):
+    if price < MIN_PRICE_FLOOR:
+        return None
+
     t = title.lower()
 
-    # 1. Descartar idiomas que no sean inglés
-    if any(lang in t for lang in EXCLUDED_LANGS):
+    if any(word in t for word in EXCLUDED_WORDS):
         return None
 
-    # 2. Revisar si es uno de tus sets objetivo o una preventa general de Pokémon
-    matched_set = next((s for s in TARGET_SETS if s in t), None)
+    is_scarce = any(s in t for s in SCARCE_SETS)
+    is_easy = any(s in t for s in EASY_SETS)
     is_preorder = any(kw in t for kw in PREORDER_KEYWORDS) and ("pokemon" in t or "pokémon" in t)
 
-    if not matched_set and not is_preorder:
+    if not is_scarce and not is_easy and not is_preorder:
         return None
 
-    is_30th = bool(matched_set and "30th" in matched_set)
-
-    # 3. Validar formato y precio techo
     for rule in PRODUCT_RULES:
         if any(kw in t for kw in rule["keywords"]):
-            # Para preventas fuera de tus sets, ignorar blisters pequeños
-            if not matched_set and rule["type"] == "Blister / 3-Pack":
-                return None
-
-            max_price = rule["max_30th"] if is_30th else rule["max_regular"]
-            if price <= max_price:
-                # Definir prioridad
-                is_steal = price <= (max_price * 0.90)  # 10% o más debajo del techo
-                if is_30th or (matched_set and is_steal):
-                    priority = "HIGH"
-                elif not matched_set and is_preorder:
-                    priority = "PREORDER"
-                else:
-                    priority = "NORMAL"
-
-                return {
-                    "product_type": rule["type"],
-                    "max_price": max_price,
-                    "cost_per_pack": round(price / rule["packs"], 2),
-                    "priority": priority,
-                }
+            if is_scarce:
+                if price <= rule["scarce_msrp"]:
+                    return {
+                        "product_type": rule["type"],
+                        "max_price": rule["scarce_msrp"],
+                        "cost_per_pack": round(price / rule["packs"], 2),
+                        "priority": "SCARCE_MSRP",
+                    }
+                if price <= rule["scarce_deal"]:
+                    return {
+                        "product_type": rule["type"],
+                        "max_price": rule["scarce_deal"],
+                        "cost_per_pack": round(price / rule["packs"], 2),
+                        "priority": "SCARCE_DEAL",
+                    }
+            elif is_easy:
+                if rule["easy_max"] > 0 and price <= rule["easy_max"]:
+                    return {
+                        "product_type": rule["type"],
+                        "max_price": rule["easy_max"],
+                        "cost_per_pack": round(price / rule["packs"], 2),
+                        "priority": "EASY_STEAL",
+                    }
+            elif is_preorder:
+                # Preventas de expansiones nuevas fuera de tu lista (solo formatos principales)
+                if rule["type"] in [
+                    "Booster Bundle (6)",
+                    "Elite Trainer Box (9)",
+                    "Booster Box (36)",
+                    "Ultra / Super-Premium Collection",
+                ]:
+                    if price <= rule["scarce_msrp"]:
+                        return {
+                            "product_type": rule["type"],
+                            "max_price": rule["scarce_msrp"],
+                            "cost_per_pack": round(price / rule["packs"], 2),
+                            "priority": "PREORDER",
+                        }
     return None
 
 
 def fetch_store_candidates(store_url: str):
-    """
-    Devuelve (lista_de_productos_en_stock, exito_de_conexion).
-    El booleano de éxito evita borrar el historial si la tienda se cayó temporalmente.
-    """
     base = store_url.rstrip("/")
     found = {}
     any_success = False
@@ -178,9 +284,8 @@ def fetch_store_candidates(store_url: str):
                 }
         except Exception:
             continue
-        time.sleep(0.3)
+        time.sleep(0.25)
 
-    # Respaldo si suggest.json no devolvió nada
     if not found:
         try:
             resp = requests.get(f"{base}/products.json?limit=250", headers=HEADERS, timeout=15)
@@ -207,20 +312,24 @@ def fetch_store_candidates(store_url: str):
 
 
 def send_discord_alert(store_name: str, item: dict, match_info: dict):
-    priority = match_info["priority"]
+    p = match_info["priority"]
 
-    if priority == "HIGH":
-        content = "@everyone 🔥 **DROP PRIORITARIO / GANGA**"
+    if p == "SCARCE_MSRP":
+        content = "@everyone 🔥 **DROP ESCASO A MSRP REAL**"
         color = 0xE74C3C  # Rojo
-        prefix = "🔥 PRIORIDAD ALTA"
-    elif priority == "PREORDER":
+        prefix = "🔥 DROP MSRP"
+    elif p == "SCARCE_DEAL":
         content = ""
-        color = 0x9B59B6  # Morado
-        prefix = "🔮 PREVENTA DETECTADA"
-    else:
+        color = 0x3498DB  # Azul
+        prefix = "💎 DEBAJO DE MERCADO"
+    elif p == "EASY_STEAL":
         content = ""
         color = 0x2ECC71  # Verde
-        prefix = "🚨 MSRP DETECTADO"
+        prefix = "🏷️ GANGA PISO MX"
+    else:
+        content = ""
+        color = 0x9B59B6  # Morado
+        prefix = "🔮 PREVENTA NUEVA"
 
     embed = {
         "title": f"{prefix}: {item['title']}",
@@ -229,11 +338,11 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
         "fields": [
             {"name": "🏪 Tienda", "value": store_name, "inline": True},
             {"name": "💰 Precio", "value": f"${item['price']:,.2f} MXN", "inline": True},
-            {"name": "🎯 Techo MSRP", "value": f"${match_info['max_price']:,.0f} MXN", "inline": True},
+            {"name": "🎯 Techo alerta", "value": f"${match_info['max_price']:,.0f} MXN", "inline": True},
             {"name": "📦 Formato", "value": match_info["product_type"], "inline": True},
             {"name": "🃏 Costo aprox./sobre", "value": f"~${match_info['cost_per_pack']:,.2f} MXN", "inline": True},
         ],
-        "footer": {"text": "Monitor Pokémon TCG MX • Verifica idioma Inglés antes de pagar"},
+        "footer": {"text": "Monitor Pokémon TCG MX • Verifica que sea Inglés y producto sellado"},
     }
     if item.get("image"):
         embed["thumbnail"] = {"url": item["image"]}
@@ -247,7 +356,7 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
 
 
 # ==========================================
-# 3. ESCANEO DE TIENDAS Y MEMORIA DE RESTOCKS
+# 3. ESCANEO Y MEMORIA DE RESTOCKS
 # ==========================================
 def check_stores():
     if "PEGA_AQUI" in DISCORD_WEBHOOK_URL:
@@ -263,7 +372,6 @@ def check_stores():
         print(f"🔎 {store_name}: {len(candidates)} productos en stock revisados (ok={success})")
 
         if not success:
-            # Si la tienda falló temporalmente, conservamos su historial intacto
             continue
 
         current_active_keys = set()
@@ -280,7 +388,6 @@ def check_stores():
             key = f"{store_name}_{item['id']}"
             current_active_keys.add(key)
 
-            # Si ya estaba en stock al mismo precio, no repetir alerta
             if seen.get(key) == price:
                 continue
 
@@ -293,7 +400,6 @@ def check_stores():
             except Exception as e:
                 print(f"⚠️ Error enviando a Discord: {e}")
 
-        # Limpiar productos de esta tienda que ya se agotaron (permite detectar restocks futuros)
         store_prefix = f"{store_name}_"
         expired_keys = [
             k for k in list(seen.keys())
@@ -301,7 +407,7 @@ def check_stores():
         ]
         for k in expired_keys:
             del seen[k]
-            print(f"♻️ Agotado (liberado para futuro restock): {k}")
+            print(f"♻️ Agotado (listo para detectar futuro restock): {k}")
 
         time.sleep(1)
 
