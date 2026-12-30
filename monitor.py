@@ -24,7 +24,6 @@ STORES = [
     {"name": "TCG Shop México", "url": "https://tcgshopmexico.com"},
 ]
 
-# Búsquedas enfocadas en sets escasos + restocks + preventas
 SEARCH_QUERIES = [
     "30th",
     "black bolt",
@@ -40,32 +39,206 @@ SEARCH_QUERIES = [
     "preventa pokemon",
 ]
 
-# TIER 1: Sets prioritarios y difíciles (trackea TODOS los formatos sellados)
-SCARCE_SETS = [
-    "30th anniversary",
-    "30th celebration",
-    "black bolt",
-    "white flare",
-    "black & white",
-    "black and white",
-    "unova",
-    "destined rivals",
-    "prismatic evolutions",
-    "ascended heroes",
-    "journey together",
-    "scarlet & violet 151",
-    "pokemon 151",
-    "151 booster",
-    "151 elite",
+# Definición de formatos (ordenados de más específico a más general)
+PRODUCT_TYPES = [
+    {
+        "key": "upc_spc",
+        "label": "Ultra / Super-Premium Collection",
+        "packs": 16,
+        "keywords": ["ultra premium", "ultra-premium", "upc", "super premium", "super-premium", "spc"],
+    },
+    {
+        "key": "booster_box",
+        "label": "Booster Box (36)",
+        "packs": 36,
+        "keywords": ["booster box", "booster display"],
+    },
+    {
+        "key": "etb",
+        "label": "Elite Trainer Box (9)",
+        "packs": 9,
+        "keywords": ["elite trainer box", "trainer box", "etb"],
+    },
+    {
+        "key": "bundle",
+        "label": "Booster Bundle (6)",
+        "packs": 6,
+        "keywords": ["booster bundle"],
+    },
+    {
+        "key": "collection_mid",
+        "label": "Binder / Figure / Surprise / Premium Col.",
+        "packs": 5,
+        "keywords": [
+            "binder collection",
+            "figure collection",
+            "ditto premium",
+            "victini illustration",
+            "illustration collection",
+            "premium collection",
+            "special collection",
+            "surprise box",
+            "collector chest",
+        ],
+    },
+    {
+        "key": "mini_tin",
+        "label": "Mini Tin (2)",
+        "packs": 2,
+        "keywords": ["mini tin"],
+    },
+    {
+        "key": "tin_box_4",
+        "label": "ex Tin / ex Box / Collection Box (4)",
+        "packs": 4,
+        "keywords": [
+            "ex tin", "ex box", "ex collection", "collection box",
+            "sylveon ex", "greninja ex", "poke ball tin", "pokeball tin",
+        ],
+    },
+    {
+        "key": "blister_3",
+        "label": "Poster / Tech Sticker / Blister 3p",
+        "packs": 3,
+        "keywords": ["poster collection", "tech sticker", "3-pack", "3 pack", "blister"],
+    },
 ]
 
-# TIER 2: Sets fáciles (SOLO trackea Booster Bundle <= $590 MXN)
-EASY_SETS = [
-    "pitch black",
-    "delta reign",
-]
+# ==========================================
+# 2. MATRIZ DE PRECIOS POR EXPANSIÓN Y PRODUCTO
+# Formato de cada precio: (TECHO_MSRP_PING, TECHO_OFERTA_MERCADO)
+# - Si pones None en el 2do valor, solo avisa debajo del 1er techo.
+# - Si un producto NO aparece listado en esa expansión, se IGNORA.
+# - webhook_env (opcional): permite mandar esa expansión a otro canal de Discord.
+# ==========================================
+EXPANSIONS_CONFIG = {
+    "30th_celebration": {
+        "name": "30th Celebration",
+        "keywords": ["30th anniversary", "30th celebration"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_30TH",
+        "prices": {
+            "bundle": (720, 820),
+            "etb": (1400, 1550),
+            "upc_spc": (3900, 4400),
+            "collection_mid": (850, 1000),
+            "tin_box_4": (550, 620),
+            "blister_3": (350, 400),
+            "mini_tin": (260, 300),
+        },
+    },
+    "unova_bw": {
+        "name": "Black Bolt / White Flare (Unova)",
+        "keywords": ["black bolt", "white flare", "black & white", "black and white", "unova"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_UNOVA",
+        "prices": {
+            "bundle": (720, 880),
+            "etb": (1400, 1650),
+            "collection_mid": (850, 1050),
+            "tin_box_4": (550, 650),
+            "blister_3": (350, 420),
+            "mini_tin": (260, 320),
+        },
+    },
+    "destined_rivals": {
+        "name": "Destined Rivals",
+        "keywords": ["destined rivals"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_DESTINED",
+        "prices": {
+            "bundle": (700, 850),
+            "etb": (1350, 1550),
+            "booster_box": (3500, 4200),
+            "collection_mid": (800, 1000),
+            "tin_box_4": (550, 650),
+            "blister_3": (340, 400),
+        },
+    },
+    "prismatic_evolutions": {
+        "name": "Prismatic Evolutions",
+        "keywords": ["prismatic evolutions"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_RESTOCKS",
+        "prices": {
+            "bundle": (720, 880),
+            "etb": (1400, 1650),
+            "upc_spc": (3800, 4400),
+            "collection_mid": (800, 1050),
+            "blister_3": (350, 420),
+            "mini_tin": (260, 320),
+        },
+    },
+    "ascended_heroes": {
+        "name": "Ascended Heroes",
+        "keywords": ["ascended heroes"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_RESTOCKS",
+        "prices": {
+            "bundle": (720, 850),
+            "etb": (1400, 1600),
+            "collection_mid": (800, 1000),
+            "tin_box_4": (550, 650),
+            "blister_3": (350, 410),
+            "mini_tin": (260, 310),
+        },
+    },
+    "journey_together": {
+        "name": "Journey Together",
+        "keywords": ["journey together"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_RESTOCKS",
+        "prices": {
+            "bundle": (680, 780),
+            "etb": (1300, 1500),
+            "booster_box": (3400, 3900),
+            "blister_3": (330, 380),
+        },
+    },
+    "sv_151": {
+        "name": "Scarlet & Violet 151",
+        "keywords": ["scarlet & violet 151", "pokemon 151", "151 booster", "151 elite", "151 ultra", "151 mini tin"],
+        "is_easy": False,
+        "webhook_env": "DISCORD_WEBHOOK_RESTOCKS",
+        "prices": {
+            "bundle": (720, 900),
+            "etb": (1400, 1700),
+            "upc_spc": (3600, 4200),
+            "collection_mid": (750, 950),
+            "tin_box_4": (550, 680),
+            "blister_3": (350, 430),
+            "mini_tin": (260, 330),
+        },
+    },
+    # --- SETS FÁCILES: SOLO BOOSTER BUNDLE A PRECIO PISO ---
+    "pitch_black": {
+        "name": "Pitch Black",
+        "keywords": ["pitch black"],
+        "is_easy": True,
+        "webhook_env": "DISCORD_WEBHOOK_GANGAS",
+        "prices": {
+            "bundle": (590, None),
+        },
+    },
+    "delta_reign": {
+        "name": "Delta Reign",
+        "keywords": ["delta reign"],
+        "is_easy": True,
+        "webhook_env": "DISCORD_WEBHOOK_GANGAS",
+        "prices": {
+            "bundle": (590, None),
+        },
+    },
+}
 
+# Preventas de sets NUEVOS que todavía no están en EXPANSIONS_CONFIG (autofinanciamiento)
 PREORDER_KEYWORDS = ["preventa", "preorder", "pre-order", "pre venta"]
+GENERIC_PREORDER_PRICES = {
+    "bundle": 650,
+    "etb": 1300,
+    "booster_box": 3300,
+    "upc_spc": 3800,
+}
 
 # Exclusiones: otros idiomas, mazos fijos y accesorios/cajas vacías
 EXCLUDED_WORDS = [
@@ -80,94 +253,13 @@ EXCLUDED_WORDS = [
     "código", "codigo", "code card",
 ]
 
-# Reglas calibradas al mercado MX real:
-# - easy_max: SOLO Booster Bundle activo ($590 MXN); todo lo demás en 0 para Pitch Black / Delta Reign
-# - scarce_msrp: MSRP real (dispara @everyone en rojo)
-# - scarce_deal: techo debajo de mercado para sets escasos (dispara alerta azul)
-PRODUCT_RULES = [
-    {
-        "type": "Booster Bundle (6)",
-        "keywords": ["booster bundle"],
-        "packs": 6,
-        "easy_max": 590,
-        "scarce_msrp": 720,
-        "scarce_deal": 880,
-    },
-    {
-        "type": "Elite Trainer Box (9)",
-        "keywords": ["elite trainer box", "trainer box", "etb"],
-        "packs": 9,
-        "easy_max": 0,
-        "scarce_msrp": 1400,
-        "scarce_deal": 1650,
-    },
-    {
-        "type": "Booster Box (36)",
-        "keywords": ["booster box", "booster display"],
-        "packs": 36,
-        "easy_max": 0,
-        "scarce_msrp": 3600,
-        "scarce_deal": 4200,
-    },
-    {
-        "type": "Ultra / Super-Premium Collection",
-        "keywords": ["ultra premium", "ultra-premium", "upc", "super premium", "super-premium", "spc"],
-        "packs": 16,
-        "easy_max": 0,
-        "scarce_msrp": 3900,
-        "scarce_deal": 4400,
-    },
-    {
-        "type": "Premium / Figure / Binder / Surprise Box",
-        "keywords": [
-            "binder collection",
-            "figure collection",
-            "ditto premium",
-            "victini illustration",
-            "illustration collection",
-            "premium collection",
-            "special collection",
-            "surprise box",
-            "collector chest",
-        ],
-        "packs": 5,
-        "easy_max": 0,
-        "scarce_msrp": 850,
-        "scarce_deal": 1100,
-    },
-    {
-        "type": "ex Tin / ex Box / Collection Box (4)",
-        "keywords": ["ex tin", "ex box", "collection box", "sylveon ex", "greninja ex", "poke ball tin", "pokeball tin"],
-        "packs": 4,
-        "easy_max": 0,
-        "scarce_msrp": 550,
-        "scarce_deal": 650,
-    },
-    {
-        "type": "Poster / Tech Sticker / Blister 3p",
-        "keywords": ["poster collection", "tech sticker", "3-pack", "3 pack", "blister"],
-        "packs": 3,
-        "easy_max": 0,
-        "scarce_msrp": 360,
-        "scarce_deal": 430,
-    },
-    {
-        "type": "Mini Tin (2)",
-        "keywords": ["mini tin"],
-        "packs": 2,
-        "easy_max": 0,
-        "scarce_msrp": 260,
-        "scarce_deal": 320,
-    },
-]
-
-MIN_PRICE_FLOOR = 150  # Evita falsos positivos con cartas sueltas, códigos o separadores
+MIN_PRICE_FLOOR = 150
 SEEN_FILE = Path("seen_products.json")
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 
 # ==========================================
-# 2. FUNCIONES DE APOYO
+# 3. FUNCIONES DE APOYO
 # ==========================================
 def load_seen() -> dict:
     if SEEN_FILE.exists():
@@ -190,62 +282,82 @@ def parse_price(raw_price) -> float:
         return 0.0
 
 
+def detect_product_type(title_lower: str):
+    for ptype in PRODUCT_TYPES:
+        if any(kw in title_lower for kw in ptype["keywords"]):
+            return ptype
+    return None
+
+
+def detect_expansion(title_lower: str):
+    for exp_cfg in EXPANSIONS_CONFIG.values():
+        if any(kw in title_lower for kw in exp_cfg["keywords"]):
+            return exp_cfg
+    return None
+
+
 def matches_filters(title: str, price: float):
     if price < MIN_PRICE_FLOOR:
         return None
 
     t = title.lower()
-
     if any(word in t for word in EXCLUDED_WORDS):
         return None
 
-    is_scarce = any(s in t for s in SCARCE_SETS)
-    is_easy = any(s in t for s in EASY_SETS)
-    is_preorder = any(kw in t for kw in PREORDER_KEYWORDS) and ("pokemon" in t or "pokémon" in t)
-
-    if not is_scarce and not is_easy and not is_preorder:
+    prod = detect_product_type(t)
+    if not prod:
         return None
 
-    for rule in PRODUCT_RULES:
-        if any(kw in t for kw in rule["keywords"]):
-            if is_scarce:
-                if price <= rule["scarce_msrp"]:
-                    return {
-                        "product_type": rule["type"],
-                        "max_price": rule["scarce_msrp"],
-                        "cost_per_pack": round(price / rule["packs"], 2),
-                        "priority": "SCARCE_MSRP",
-                    }
-                if price <= rule["scarce_deal"]:
-                    return {
-                        "product_type": rule["type"],
-                        "max_price": rule["scarce_deal"],
-                        "cost_per_pack": round(price / rule["packs"], 2),
-                        "priority": "SCARCE_DEAL",
-                    }
-            elif is_easy:
-                if rule["easy_max"] > 0 and price <= rule["easy_max"]:
-                    return {
-                        "product_type": rule["type"],
-                        "max_price": rule["easy_max"],
-                        "cost_per_pack": round(price / rule["packs"], 2),
-                        "priority": "EASY_STEAL",
-                    }
-            elif is_preorder:
-                # Preventas de expansiones nuevas fuera de tu lista (solo formatos principales)
-                if rule["type"] in [
-                    "Booster Bundle (6)",
-                    "Elite Trainer Box (9)",
-                    "Booster Box (36)",
-                    "Ultra / Super-Premium Collection",
-                ]:
-                    if price <= rule["scarce_msrp"]:
-                        return {
-                            "product_type": rule["type"],
-                            "max_price": rule["scarce_msrp"],
-                            "cost_per_pack": round(price / rule["packs"], 2),
-                            "priority": "PREORDER",
-                        }
+    exp_cfg = detect_expansion(t)
+
+    # Caso 1: Pertenece a una expansión configurada en la matriz
+    if exp_cfg:
+        limits = exp_cfg["prices"].get(prod["key"])
+        if not limits:
+            # Formato no trackeado para esta expansión (ej. ETB de Pitch Black) -> ignorar
+            return None
+
+        msrp_max, deal_max = limits
+        webhook_url = os.getenv(exp_cfg.get("webhook_env", ""), "").strip() or DISCORD_WEBHOOK_URL
+
+        if price <= msrp_max:
+            priority = "EASY_STEAL" if exp_cfg.get("is_easy") else "SCARCE_MSRP"
+            return {
+                "expansion": exp_cfg["name"],
+                "product_type": prod["label"],
+                "max_price": msrp_max,
+                "cost_per_pack": round(price / prod["packs"], 2),
+                "priority": priority,
+                "webhook_url": webhook_url,
+            }
+
+        if deal_max and price <= deal_max:
+            return {
+                "expansion": exp_cfg["name"],
+                "product_type": prod["label"],
+                "max_price": deal_max,
+                "cost_per_pack": round(price / prod["packs"], 2),
+                "priority": "SCARCE_DEAL",
+                "webhook_url": webhook_url,
+            }
+
+        return None
+
+    # Caso 2: Preventa de una expansión NUEVA no listada todavía
+    is_preorder = any(kw in t for kw in PREORDER_KEYWORDS) and ("pokemon" in t or "pokémon" in t)
+    if is_preorder:
+        preorder_max = GENERIC_PREORDER_PRICES.get(prod["key"])
+        if preorder_max and price <= preorder_max:
+            webhook_url = os.getenv("DISCORD_WEBHOOK_PREORDERS", "").strip() or DISCORD_WEBHOOK_URL
+            return {
+                "expansion": "Set Nuevo / Preventa",
+                "product_type": prod["label"],
+                "max_price": preorder_max,
+                "cost_per_pack": round(price / prod["packs"], 2),
+                "priority": "PREORDER",
+                "webhook_url": webhook_url,
+            }
+
     return None
 
 
@@ -315,24 +427,24 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
     p = match_info["priority"]
 
     if p == "SCARCE_MSRP":
-        content = "@everyone 🔥 **DROP ESCASO A MSRP REAL**"
+        content = f"@everyone 🔥 **MSRP REAL — {match_info['expansion']}**"
         color = 0xE74C3C  # Rojo
-        prefix = "🔥 DROP MSRP"
+        prefix = "🔥 MSRP"
     elif p == "SCARCE_DEAL":
         content = ""
         color = 0x3498DB  # Azul
-        prefix = "💎 DEBAJO DE MERCADO"
+        prefix = "💎 OFERTA"
     elif p == "EASY_STEAL":
         content = ""
         color = 0x2ECC71  # Verde
-        prefix = "🏷️ GANGA PISO MX"
+        prefix = "🏷️ PISO MX"
     else:
         content = ""
         color = 0x9B59B6  # Morado
-        prefix = "🔮 PREVENTA NUEVA"
+        prefix = "🔮 PREVENTA"
 
     embed = {
-        "title": f"{prefix}: {item['title']}",
+        "title": f"{prefix} [{match_info['expansion']}]: {item['title']}",
         "url": item["url"],
         "color": color,
         "fields": [
@@ -341,8 +453,9 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
             {"name": "🎯 Techo alerta", "value": f"${match_info['max_price']:,.0f} MXN", "inline": True},
             {"name": "📦 Formato", "value": match_info["product_type"], "inline": True},
             {"name": "🃏 Costo aprox./sobre", "value": f"~${match_info['cost_per_pack']:,.2f} MXN", "inline": True},
+            {"name": "🗂️ Expansión", "value": match_info["expansion"], "inline": True},
         ],
-        "footer": {"text": "Monitor Pokémon TCG MX • Verifica que sea Inglés y producto sellado"},
+        "footer": {"text": "Monitor Pokémon TCG MX • Verifica idioma Inglés antes de pagar"},
     }
     if item.get("image"):
         embed["thumbnail"] = {"url": item["image"]}
@@ -351,12 +464,12 @@ def send_discord_alert(store_name: str, item: dict, match_info: dict):
     if content:
         payload["content"] = content
 
-    resp = requests.post(DISCORD_WEBHOOK_URL, json=payload, timeout=10)
+    resp = requests.post(match_info["webhook_url"], json=payload, timeout=10)
     resp.raise_for_status()
 
 
 # ==========================================
-# 3. ESCANEO Y MEMORIA DE RESTOCKS
+# 4. ESCANEO Y MEMORIA DE RESTOCKS
 # ==========================================
 def check_stores():
     if "PEGA_AQUI" in DISCORD_WEBHOOK_URL:
@@ -395,7 +508,10 @@ def check_stores():
                 send_discord_alert(store_name, item, match_info)
                 seen[key] = price
                 alerts_sent += 1
-                print(f"✅ Alerta [{match_info['priority']}]: {item['title']} (${price} MXN) en {store_name}")
+                print(
+                    f"✅ Alerta [{match_info['priority']} | {match_info['expansion']}]: "
+                    f"{item['title']} (${price} MXN) en {store_name}"
+                )
                 time.sleep(1)
             except Exception as e:
                 print(f"⚠️ Error enviando a Discord: {e}")
@@ -417,3 +533,4 @@ def check_stores():
 
 if __name__ == "__main__":
     check_stores()
+
